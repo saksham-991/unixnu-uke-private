@@ -160,7 +160,7 @@ env:
   # sources, board/config and this workflow. A patch change must miss the
   # cache and start from a clean tree; no restore-key may fall back to a
   # different patch state.
-  CACHE_SCHEMA: v9
+  CACHE_SCHEMA: v10
   HOMEBREW_NO_AUTO_UPDATE: 1
   HOMEBREW_NO_INSTALL_CLEANUP: 1
 
@@ -622,6 +622,7 @@ jobs:
           FULLWORK="out/uke/$OSSEG/$STEM"
           rm -f out/state.json; rm -f out/uke/*/*/.config
           ./unixnu defconfig bootstrap_defconfig -D ../UniXNU-uke
+          printf '%s\n' '# CONFIG_XNU_BUILD_ARCHIVES is not set' '# CONFIG_XNU_NATIVE_ARCH_TIMER is not set' >> "$BOOTWORK/.config"
           ./unixnu build kernel -D ../UniXNU-uke
           test -f "$BOOTWORK/kernel/kernel.macho"
           test -f "$BOOTWORK/kernel/kernel.json"
