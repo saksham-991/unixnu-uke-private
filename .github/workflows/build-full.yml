@@ -421,6 +421,10 @@ jobs:
           # patched XNU objects reference uke_boot_stage_*/uke_platform_sleep_ready/
           # native_source_storage_start unconditionally, but bootstrap_defconfig unsets
           # the gates (LEGACY_DISPLAY, NATIVE_UFS). Append sets at source (last wins).
+          # Outer gate: every archive force-load in build-xnu-4k-baseline.sh is nested
+          # inside `XNU_SOURCE_CORECRYPTO14=1 && BOOTSTRAP=0` (:607). Without this the
+          # LEGACY/UFS gates above are unreachable on the bootstrap main pass.
+          printf '%s\n' 'CONFIG_XNU_SOURCE_CORECRYPTO14=y' >> UniXNU-uke/configs/bootstrap_defconfig
           printf '%s\n' 'CONFIG_XNU_NATIVE_LEGACY_DISPLAY=y' 'CONFIG_XNU_NATIVE_UFS=y' >> UniXNU-uke/configs/bootstrap_defconfig
           if [ "${{ inputs.defconfig }}" = "uke-full_defconfig" ]; then
             perl -pi -e 's/^CONFIG_XNU_OWNER_CACHE_MOUNT=y/# CONFIG_XNU_OWNER_CACHE_MOUNT is not set/; s/^CONFIG_XNU_OWNER_CACHE_STARTUP=y/# CONFIG_XNU_OWNER_CACHE_STARTUP is not set/; s/^CONFIG_XNU_OWNER_UNION_SYSTEMOS=y/# CONFIG_XNU_OWNER_UNION_SYSTEMOS is not set/; s/^CONFIG_XNU_OWNER_DATA_MOUNT=y/# CONFIG_XNU_OWNER_DATA_MOUNT is not set/; s/^CONFIG_XNU_OWNER_BOOT_MANIFEST=y/# CONFIG_XNU_OWNER_BOOT_MANIFEST is not set/;' UniXNU-uke/configs/uke-full_defconfig
