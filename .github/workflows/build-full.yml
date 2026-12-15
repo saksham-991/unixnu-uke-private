@@ -671,6 +671,7 @@ jobs:
           mkdir -p "$BOOTWORK/tree/.cache/firmware/kernelcache.macho" "$BOOTWORK/tree/build/display-analysis"
           cp "out/ipsw/${OSSEG##*-}/kernelcache.decompressed" "$BOOTWORK/tree/.cache/firmware/kernelcache.macho/kernelcache.release.ipad7.decompressed"
           printf '%s\n' '{"runtime_metadata_checkpoint_sha256": "3044c2beff552911605994c0dc7aa73182066cbb5aed0b396999ceeb5a96da2b"}' > "$BOOTWORK/tree/build/display-analysis/mobile-graphics-legacy-abi.json"
+          test -f "$BOOTWORK/tree/proprietary-files.txt" || cp ../UniXNU-uke/proprietary-files.txt "$BOOTWORK/tree/proprietary-files.txt"
           ./unixnu build kernel -D ../UniXNU-uke
           test -f "$BOOTWORK/kernel/kernel.macho"
           test -f "$BOOTWORK/kernel/kernel.json"
@@ -723,6 +724,7 @@ jobs:
             git -C "$ATH/deps/freebsd" checkout -q --detach FETCH_HEAD
           fi
           ( cd "$workspace" && python3 drivers/Ath12kWifi/tools/fetch-sources.py )
+          test -f "$workspace/proprietary-files.txt" || cp ../UniXNU-uke/proprietary-files.txt "$workspace/proprietary-files.txt"
           mkdir -p "$workspace/.cache/firmware/kernelcache.macho"
           # Pinned exact path (ipsw.py: out/ipsw/<build>/kernelcache.decompressed);
           # no find/first-match against cache-restored copies.
