@@ -1014,4 +1014,3 @@ jobs:
 
     # Job-level override (see header): delete `timeout-minutes: 240` from the
     # base jobs.full definition so this trailing 360 key is the only one.
-    timeout-minutes: 360
