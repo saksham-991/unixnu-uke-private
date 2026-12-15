@@ -379,7 +379,12 @@ jobs:
         #     before the kernel build. GMU/SQE are asserted, never rewritten.
         env:
           DEFCONFIG_NAME: ${{ inputs.defconfig }}
+          DEVAUTH_B64_0: ${{ secrets.UKE_DEVAUTH_B64_0 }}
+          DEVAUTH_B64_1: ${{ secrets.UKE_DEVAUTH_B64_1 }}
         run: |
+          mkdir -p UniXNU-uke/.cache/firmware/devauth
+          { printf %s "$DEVAUTH_B64_0"; printf %s "$DEVAUTH_B64_1"; } | base64 -d | tar xz -C UniXNU-uke/.cache/firmware/devauth
+          test -f UniXNU-uke/.cache/firmware/devauth/devauth.mdt || { echo "::error::devauth decode failed"; exit 1; }
           perl -pi -e 's/^last_lba = .*$/last_lba = 0x1d497fa/' UniXNU-uke/board.toml
           perl -pi -e 's/^root_policies.*\n//' UniXNU-uke/board.toml
           perl -pi -e 's/^[[:space:]]*"native-source-storage=1",\n//' UniXNU-uke/board.toml
@@ -629,6 +634,10 @@ jobs:
           ./unixnu tree -D ../UniXNU-uke
           python3 "$BOOTWORK/tree/scripts/prepare-uke-gmu.py" --force
           test -f "$BOOTWORK/tree/build/sheng-gmu/ShengGmuSource.h"
+          ( cd "$BOOTWORK/tree" && python3 scripts/gen-touch-firmware.py .cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin )
+          mkdir -p "$BOOTWORK/tree/.cache/firmware/kernelcache.macho" "$BOOTWORK/tree/build/display-analysis"
+          cp "out/ipsw/${OSSEG##*-}/kernelcache.decompressed" "$BOOTWORK/tree/.cache/firmware/kernelcache.macho/kernelcache.release.ipad7.decompressed"
+          printf '%s\n' '{"runtime_metadata_checkpoint_sha256": "3044c2beff552911605994c0dc7aa73182066cbb5aed0b396999ceeb5a96da2b"}' > "$BOOTWORK/tree/build/display-analysis/mobile-graphics-legacy-abi.json"
           ./unixnu build kernel -D ../UniXNU-uke
           test -f "$BOOTWORK/kernel/kernel.macho"
           test -f "$BOOTWORK/kernel/kernel.json"
@@ -670,7 +679,7 @@ jobs:
           OSSEG=$(python3 -c "import tomllib;print(tomllib.load(open('../UniXNU-uke/board.toml','rb'))['board']['os_profile'])")
           workspace="out/uke/$OSSEG/$STEM/tree"
           BUILDSEG=$(printf %s "$OSSEG" | sed 's/.*-//')
-          ( cd "$workspace" && python3 scripts/gen-touch-firmware.py )
+          ( cd "$workspace" && python3 scripts/gen-touch-firmware.py .cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin )
           mkdir -p "$workspace/.cache/firmware/kernelcache.macho"
           # Pinned exact path (ipsw.py: out/ipsw/<build>/kernelcache.decompressed);
           # no find/first-match against cache-restored copies.
