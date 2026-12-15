@@ -160,7 +160,7 @@ env:
   # sources, board/config and this workflow. A patch change must miss the
   # cache and start from a clean tree; no restore-key may fall back to a
   # different patch state.
-  CACHE_SCHEMA: v12
+  CACHE_SCHEMA: v13
   HOMEBREW_NO_AUTO_UPDATE: 1
   HOMEBREW_NO_INSTALL_CLEANUP: 1
 
@@ -219,7 +219,7 @@ jobs:
           path: |
             UniXNU/out
             UniXNU-uke/.cache
-          key: unixnu-full-${{ env.CACHE_SCHEMA }}-${{ steps.base.outputs.sha }}-${{ inputs.defconfig || 'uke-userland_defconfig' }}-${{ hashFiles('UniXNU-uke/board.toml', 'UniXNU-uke/feeds.toml', 'UniXNU-uke/unixnu.lock', 'UniXNU-uke/configs/**', 'UniXNU-uke/scripts/**', 'UniXNU-uke/patches/**', 'UniXNU-uke/package/**', 'UniXNU-uke/drivers/**', 'UniXNU-uke/kits/**', 'UniXNU/patches/**', 'UniXNU-uke/.github/workflows/build-kernel.yml', 'workflow-src/.github/workflows/build-full.yml') }}
+          key: unixnu-full-${{ env.CACHE_SCHEMA }}-${{ steps.base.outputs.sha }}-${{ inputs.defconfig || 'uke-userland_defconfig' }}-${{ hashFiles('UniXNU-uke/board.toml', 'UniXNU-uke/feeds.toml', 'UniXNU-uke/unixnu.lock', 'UniXNU-uke/configs/**', 'UniXNU-uke/scripts/**', 'UniXNU-uke/patches/**', 'UniXNU-uke/package/**', 'UniXNU-uke/drivers/**', 'UniXNU-uke/kits/**', 'UniXNU/patches/**', 'UniXNU/scripts/**', 'UniXNU-uke/.github/workflows/build-kernel.yml', 'workflow-src/.github/workflows/build-full.yml') }}
 
       - name: Restore the GPU firmware
         if: inputs.defconfig == 'uke-userland_defconfig' || inputs.defconfig == 'uke-gpu_defconfig' || inputs.defconfig == 'uke-gpu-userland_defconfig'
@@ -408,6 +408,10 @@ jobs:
           perl -pi -e 's/^last_lba = .*$/last_lba = 0x1d497fa/' UniXNU-uke/board.toml
           perl -pi -e 's/^root_policies.*\n//' UniXNU-uke/board.toml
           perl -pi -e 's/^[[:space:]]*"native-source-storage=1",\n//' UniXNU-uke/board.toml
+          # Kernel-args byte budget: committed line is exactly 1000 B (payload.py limit);
+          # January userland form is 1006 B. Trim two verified no-op zero tokens
+          # (diag=0, gpu-trace=0; consumers init 0) -> 987 B. Length asserted in preflight.
+          perl -pi -e 's/^[[:space:]]*"diag=0",\n//; s/^[[:space:]]*"gpu-trace=0",\n//' UniXNU-uke/board.toml
           perl -0pi -e 's/(\[gpu\.firmware_pins\."gen71100_zap\.mbn"\][^\[]*?sha256 = ")[0-9a-f]+/${1}27c4017380dab833e57e5720505daa35049c2b68acce7380c5b75083bb7d84ee/s' UniXNU-uke/board.toml
           perl -pi -e 's/1294992888e8c7c7fcd8a6d0a672cc666eff3c95e666ce5840db7e03edcc500d/27c4017380dab833e57e5720505daa35049c2b68acce7380c5b75083bb7d84ee/g' UniXNU-uke/scripts/data/uke-gpu-inputs.json UniXNU-uke/scripts/prepare-uke-gmu.py UniXNU-uke/proprietary-files.txt
           # Devauth per-unit pin reconcile: our tablet's devauth.mdt/b08 differ
@@ -426,12 +430,115 @@ jobs:
           # LEGACY/UFS gates above are unreachable on the bootstrap main pass.
           printf '%s\n' 'CONFIG_XNU_SOURCE_CORECRYPTO14=y' >> UniXNU-uke/configs/bootstrap_defconfig
           printf '%s\n' 'CONFIG_XNU_NATIVE_LEGACY_DISPLAY=y' >> UniXNU-uke/configs/bootstrap_defconfig
-          # ShengUfs component is stripped above (cold archive: build-sheng-source-storage.py
-          # needs gitignored signed policies not present in CI), so libShengUfs.a can never
-          # exist on the runner. Keep NATIVE_UFS off in bootstrap AND the selected userland
-          # defconfig; the baseline test -f would abort the link otherwise. RamBlock path
-          # (AES=y gate satisfied) carries the January seed mount.
-          printf '%s\n' '# CONFIG_XNU_NATIVE_UFS is not set' >> "UniXNU-uke/configs/$DEFCONFIG_NAME"
+          # Package A (council fix vote 12-0): bring-up NativeUfs (unverified) is the root
+          # publisher. The verified ShengUfs component stays stripped (cold archive needs
+          # gitignored signed policies), but a NEW bring-up archive is built by
+          # build-bringup-nativeufs.py (board archives) into the baseline:654 path.
+          # Bootstrap also needs ADRENO/ARMCPU gates on (their archives are built but
+          # were not force-loaded; undefined-symbol waves proved it) and crypto source mode.
+          printf '%s\n' 'CONFIG_XNU_CRYPTO_BOOTSTRAP="source"' 'CONFIG_XNU_NATIVE_ADRENO=y' 'CONFIG_XNU_ARMCPU=y' 'CONFIG_XNU_NATIVE_UFS=y' >> UniXNU-uke/configs/bootstrap_defconfig
+          # Userland: PMGR off (builder pins wrong kernelcache; refs guarded), AES archive
+          # override to the 24A446-bound SoftwareAES27 (raw component archive fails link),
+          # stub+boot-log archives force-loaded via EXTRA_LD (dynamic defconfig target).
+          printf '%s\n' '# CONFIG_XNU_SHENG_PMGR is not set' >> "UniXNU-uke/configs/$DEFCONFIG_NAME"
+          printf '%s\n' 'CONFIG_XNU_NATIVE_AES_ARCHIVE="{tree}/build/software-aes-27/libSoftwareAES27.a"' >> "UniXNU-uke/configs/$DEFCONFIG_NAME"
+          printf '%s\n' 'CONFIG_XNU_EXTRA_LD_ARCHIVES="-Wl,-force_load,{tree}/build/bringup-stubs/libBringupStubs.a -Wl,-force_load,{tree}/build/uke-last-log/libUkeLastLog.a"' >> "UniXNU-uke/configs/$DEFCONFIG_NAME"
+          printf '%s\n' 'CONFIG_XNU_EXTRA_LD_ARCHIVES="-Wl,-force_load,{tree}/build/bringup-stubs/libBringupStubs.a -Wl,-force_load,{tree}/build/uke-last-log/libUkeLastLog.a"' >> UniXNU-uke/configs/bootstrap_defconfig
+          # Council Package-A baseline patches on the UniXNU runner copy (count-asserted).
+          python3 - <<'PYBASE'
+          import pathlib
+          def patch(path, pairs):
+              p = pathlib.Path(path); s = p.read_text()
+              for old, new, cnt in pairs:
+                  assert s.count(old) == cnt, (path, old[:70], s.count(old))
+                  s = s.replace(old, new)
+              p.write_text(s); print('patched', path)
+          patch('UniXNU/scripts/build-xnu-4k-baseline.sh', [
+            ('rm -f "$CRYPTO_OBJECT_DIR/prng_random.o"',
+             'rm -f "$CRYPTO_OBJECT_DIR/prng_random.o" "$ROOT/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/iokit/DEVELOPMENT/OSKext.cpo"', 1),
+            ('$(cat "$CRYPTO_OBJECT_DIR/.crypto-bootstrap-mode" 2>/dev/null || echo source)',
+             '$(cat "$CRYPTO_OBJECT_DIR/.crypto-bootstrap-mode" 2>/dev/null || echo none)', 1),
+            ('EXTRA_MAKE_ARGS+=("prng_random.o_CFLAGS_ADD=-UXNU_SOURCE_CORECRYPTO14")',
+             'EXTRA_MAKE_ARGS+=("prng_random.o_CFLAGS_ADD=-UXNU_SOURCE_CORECRYPTO14")\n  EXTRA_MAKE_ARGS+=("OSKext.cpo_CFLAGS_ADD=-UXNU_SOURCE_CORECRYPTO14")', 1),
+            ('EXTRA_MAKE_ARGS+=("prng_random.o_CFLAGS_ADD=")',
+             'EXTRA_MAKE_ARGS+=("prng_random.o_CFLAGS_ADD=")\n  EXTRA_MAKE_ARGS+=("OSKext.cpo_CFLAGS_ADD=")', 1),
+            ('if [ "$OWNER_CACHE_MOUNT" = 1 ] && [ "$OWNER_ROOT_TRUST" != 1 ]; then',
+             'if [ "$OWNER_CACHE_MOUNT" = 1 ] && [ "$OWNER_ROOT_TRUST" != 1 ] && [ "${XNU_BRINGUP_OWNER_CACHE:-0}" != 1 ]; then', 1),
+            ('if [ "$OWNER_DATA_MOUNT" = 1 ] && [ "$OWNER_BOOT_MANIFEST" != 1 ]; then',
+             'if [ "$OWNER_DATA_MOUNT" = 1 ] && [ "$OWNER_BOOT_MANIFEST" != 1 ] && [ "${XNU_BRINGUP_OWNER_CACHE:-0}" != 1 ]; then', 1),
+            ('-include $OWNER_DATA_HEADER")',
+             '-include $OWNER_DATA_HEADER -DXNU_BRINGUP_OWNER_CACHE=${XNU_BRINGUP_OWNER_CACHE:-0}")', 1),
+            ('"$OWNER_DATA_MOUNT:$NATIVE_RAM_BLOCK:${XNU_OWNER_CACHE_VOLUME_UUID:-}:${XNU_OWNER_ROOT_VOLUME_UUID:-}:${XNU_OWNER_APP_VOLUME_UUID:-}"',
+             '"$OWNER_DATA_MOUNT:$NATIVE_RAM_BLOCK:${XNU_OWNER_CACHE_VOLUME_UUID:-}:${XNU_OWNER_ROOT_VOLUME_UUID:-}:${XNU_OWNER_APP_VOLUME_UUID:-}:${XNU_OWNER_DATA_VOLUME_UUID:-}"', 2),
+            ('"$OWNER_CACHE_MOUNT:$OWNER_CACHE_STARTUP"',
+             '"$OWNER_CACHE_MOUNT:$OWNER_CACHE_STARTUP:${XNU_BRINGUP_OWNER_CACHE:-0}"', 2),
+          ])
+          patch('UniXNU/scripts/unixnu/bootimg.py', [
+            ("run([fdtput, '-c', work, node['path']], capture=True)",
+             "run([fdtput, '-cp', work, node['path']], capture=True)", 1),
+          ])
+          patch('UniXNU/patches/xnu-12377/offline-owner-systemos-mount.patch', [
+            ('+#if !defined(XNU_OWNER_BOOT_MANIFEST) || !XNU_OWNER_BOOT_MANIFEST',
+             '+#if (!defined(XNU_OWNER_BOOT_MANIFEST) || !XNU_OWNER_BOOT_MANIFEST) && !(defined(XNU_BRINGUP_OWNER_CACHE) && XNU_BRINGUP_OWNER_CACHE)', 1),
+          ])
+          PYBASE
+          # Board archives inserts: mockfs builder (after libpthread), boot-log builder
+          # (before legacy display), bring-up NativeUfs builder (after GMU prepare).
+          perl -pi -e 's/^"(build-libpthread-kernel\.py)",$/"$1",\n  "build-mockfs-fixture.py",/' UniXNU-uke/board.toml
+          perl -pi -e 's/^"(build-native-legacy-display-27\.py)",$/  "build-boot-log.py",\n"$1",/' UniXNU-uke/board.toml
+          perl -pi -e 's/^"(prepare-uke-gmu\.py)",$/"$1",\n  "build-bringup-nativeufs.py",/' UniXNU-uke/board.toml
+          grep -c 'build-mockfs-fixture.py' UniXNU-uke/board.toml
+          grep -c 'build-boot-log.py' UniXNU-uke/board.toml
+          grep -c 'build-bringup-nativeufs.py' UniXNU-uke/board.toml
+          # UfsDpuStubs dup guard: skip stub TU when bring-up archive will exist.
+          perl -pi -e "s/if not \(ROOT \/ 'build\/sheng-source-storage\/libShengSourceStorage\.a'\)\.is_file\(\):/if not (ROOT \/ 'build\/sheng-source-storage\/libShengSourceStorage.a').is_file() and not (ROOT \/ 'build\/sheng-ufs\/libShengUfs.a').is_file():/" UniXNU-uke/scripts/build-native-legacy-display-27.py
+          grep -c 'libShengUfs.a' UniXNU-uke/scripts/build-native-legacy-display-27.py
+          cat > UniXNU-uke/scripts/build-bringup-nativeufs.py <<'PYEOF'
+          #!/usr/bin/env python3
+          """Package A: compile bring-up NativeUfs (unverified) via record replay.
+
+          Mirrors display builder compile_cpp: replay IOPlatformExpert.cpo.json
+          arguments with the file retargeted, verified defines stripped. Output
+          lands at the baseline:654 force-load path (build/sheng-ufs/libShengUfs.a).
+          """
+          import json, subprocess
+          from pathlib import Path
+          ROOT = Path(__file__).resolve().parents[1]
+          src = ROOT / 'drivers/NativeUfs/NativeUfs.cpp'
+          recp = ROOT / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/iokit/DEVELOPMENT/IOPlatformExpert.cpo.json'
+          r = json.loads(recp.read_text().strip().rstrip(','))
+          out = ROOT / 'build/sheng-ufs'
+          out.mkdir(parents=True, exist_ok=True)
+          obj = out / 'NativeUfs.o'
+          cmd = []
+          args = r['arguments']
+          i = 0
+          while i < len(args):
+              v = args[i]
+              if v == r['file']:
+                  cmd.append(str(src))
+              elif v == '-o':
+                  cmd += ['-o', str(obj)]
+                  i += 1
+              elif v in ('-MF', '-MT', '-MJ'):
+                  i += 1
+              elif v == '-Xclang' and i + 1 < len(args) and args[i + 1].startswith('-W'):
+                  i += 1
+              elif 'NATIVE_VERIFIED_BLOCK' in v:
+                  pass
+              else:
+                  cmd.append(v)
+              i += 1
+          cmd += ['-I' + str(ROOT / 'build/storage-abi'), '-I' + str(ROOT / 'drivers/NativeUfs')]
+          res = subprocess.run([str(c) for c in cmd], cwd=str(ROOT), text=True,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+          if res.returncode:
+              raise SystemExit(res.stdout[-6000:])
+          arc = out / 'libShengUfs.a'
+          arc.unlink(missing_ok=True)
+          subprocess.run(['xcrun', 'ar', 'rcs', str(arc), str(obj)], check=True)
+          print('built', arc)
+          PYEOF
           if [ "${{ inputs.defconfig }}" = "uke-full_defconfig" ]; then
             perl -pi -e 's/^CONFIG_XNU_OWNER_CACHE_MOUNT=y/# CONFIG_XNU_OWNER_CACHE_MOUNT is not set/; s/^CONFIG_XNU_OWNER_CACHE_STARTUP=y/# CONFIG_XNU_OWNER_CACHE_STARTUP is not set/; s/^CONFIG_XNU_OWNER_UNION_SYSTEMOS=y/# CONFIG_XNU_OWNER_UNION_SYSTEMOS is not set/; s/^CONFIG_XNU_OWNER_DATA_MOUNT=y/# CONFIG_XNU_OWNER_DATA_MOUNT is not set/; s/^CONFIG_XNU_OWNER_BOOT_MANIFEST=y/# CONFIG_XNU_OWNER_BOOT_MANIFEST is not set/;' UniXNU-uke/configs/uke-full_defconfig
           fi
@@ -656,6 +763,46 @@ jobs:
           ls -lh build/owner-data-fixture/
           df -h "$GITHUB_WORKSPACE"
 
+      - name: Bundle the IPSW trust caches (Static + SystemTrustCache)
+        working-directory: UniXNU
+        run: |
+          ./unixnu ipsw fetch StaticTrustCache 'Cryptex1,SystemTrustCache' -D ../UniXNU-uke
+          static=$(find out/ipsw -name '043-68950-668.dmg.aea.trustcache' -print -quit)
+          system=$(find out/ipsw -name '043-69086-713.dmg.aea.trustcache' -print -quit)
+          test -n "$static"
+          test -n "$system"
+          # Member pins: UniXNU-uke board.toml [ipsw.sha256].
+          test "$(shasum -a 256 "$static" | awk '{print $1}')" = \
+            "dc3642e0b44bcb3912126b19770cffcf07b9fb40f7196df32d54bb54acc0550a"
+          test "$(shasum -a 256 "$system" | awk '{print $1}')" = \
+            "34d6186ffd6278b66ac06c9b86961ba3dd195bd120ce2b8278c0f89d48eda7db"
+          python3 scripts/bundle-ipsw-trust.py \
+            build/owner-data-fixture/trust.bundle "$static" "$system"
+          test "$(stat -f %z build/owner-data-fixture/trust.bundle)" = "88308"
+          # Expected bundle digest; also the [payload] trust_cache_sha256 allow-list.
+          test "$(shasum -a 256 build/owner-data-fixture/trust.bundle | awk '{print $1}')" = \
+            "dc655bcb2ddfaea214f9ec83659b3fc8d8b658bafac2b5a004fb4179a25c89bf"
+          cat build/owner-data-fixture/trust.bundle.json
+
+      - name: Download SILICIUM_UEFI.fd (specified public run)
+        if: ${{ inputs.uefi_run_id != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          repository: Dev-Sak/uke-uefi-public
+          run-id: ${{ inputs.uefi_run_id }}
+          name: SILICIUM_UEFI.fd
+          github-token: ${{ secrets.UKE_PAT }}
+          path: fd-download
+
+      - name: Download SILICIUM_UEFI.fd (latest public run)
+        if: ${{ inputs.uefi_run_id == '' }}
+        uses: actions/download-artifact@v4
+        with:
+          repository: Dev-Sak/uke-uefi-public
+          name: SILICIUM_UEFI.fd
+          github-token: ${{ secrets.UKE_PAT }}
+          path: fd-download
+
       - name: Bootstrap kernel and prelinked candidate
         working-directory: UniXNU
         env:
@@ -687,6 +834,30 @@ jobs:
           cp "out/ipsw/${OSSEG##*-}/kernelcache.decompressed" "$BOOTWORK/tree/.cache/firmware/kernelcache.macho/kernelcache.release.ipad7.decompressed"
           printf '%s\n' '{"runtime_metadata_checkpoint_sha256": "3044c2beff552911605994c0dc7aa73182066cbb5aed0b396999ceeb5a96da2b"}' > "$BOOTWORK/tree/build/display-analysis/mobile-graphics-legacy-abi.json"
           test -f "$BOOTWORK/tree/proprietary-files.txt" || cp ../UniXNU-uke/proprietary-files.txt "$BOOTWORK/tree/proprietary-files.txt"
+          mkdir -p "$BOOTWORK/tree/build/bringup-stubs"
+          cat > "$BOOTWORK/tree/build/bringup-stubs/stubs.c" <<'EOF'
+          #include <stdint.h>
+          #include <stddef.h>
+          int uke_bt_firmware_read(const char *n, uint8_t **d, size_t *s){(void)n;if(d)*d=0;if(s)*s=0;return 2;}
+          void uke_bt_firmware_release(uint8_t *d, size_t s){(void)d;(void)s;}
+          void native_source_storage_start(void){}
+          int native_ufs_part_find(const char *n, uint32_t *l, uint64_t *f, uint64_t *b){(void)n;(void)l;(void)f;(void)b;return 0;}
+          int native_ufs_part_read(uint32_t l, uint64_t a, uint32_t b, void *d){(void)l;(void)a;(void)b;(void)d;return 0;}
+          int native_ufs_query_desc(uint8_t i, uint8_t x, void *d, uint32_t m, uint32_t *a){(void)i;(void)x;(void)d;(void)m;if(a)*a=0;return -1;}
+          int native_ufs_rpmb_scsi(const uint8_t *c, uint32_t cl, int dir, void *buf, uint32_t by, uint32_t *st){(void)c;(void)cl;(void)dir;(void)buf;(void)by;if(st)*st=0xffff;return -1;}
+          volatile uint32_t native_ufs_msi_iova;
+          uint32_t uke_ufs_dpu_map_external(unsigned s, const uint64_t *p, unsigned c){(void)s;(void)p;(void)c;return 0;}
+          uint8_t *native_ufs_extra_va;
+          volatile uint32_t native_ufs_extra_iova, native_ufs_extra_bytes, native_ufs_extra_uncached;
+          int native_ufs_extra_fault(uint32_t *o){(void)o;return 0;}
+          volatile uint32_t native_ufs_dpu_state;
+          volatile uint32_t native_ufs_dpu_smmu[24];
+          volatile uint32_t native_ufs_dpu_check[8];
+          int native_verified_block_manifest_sha384(unsigned int dev, const char *uuid, uint8_t digest[48]){(void)dev;(void)uuid;(void)digest;return 0;}
+          volatile uint32_t boot_log_rounds;
+          EOF
+          xcrun clang -target arm64e-apple-ios27.0.0 -mkernel -ffreestanding -c "$BOOTWORK/tree/build/bringup-stubs/stubs.c" -o "$BOOTWORK/tree/build/bringup-stubs/stubs.o"
+          xcrun ar rcs "$BOOTWORK/tree/build/bringup-stubs/libBringupStubs.a" "$BOOTWORK/tree/build/bringup-stubs/stubs.o"
           grep -nE 'LEGACY_DISPLAY|NATIVE_UFS|BUILD_ARCHIVES' "$BOOTWORK/.config" | tail -6 || true
           set +e
           ./unixnu build kernel -D ../UniXNU-uke
@@ -738,6 +909,8 @@ jobs:
           OSSEG=$(python3 -c "import tomllib;print(tomllib.load(open('../UniXNU-uke/board.toml','rb'))['board']['os_profile'])")
           workspace="out/uke/$OSSEG/$STEM/tree"
           BUILDSEG=$(printf %s "$OSSEG" | sed 's/.*-//')
+          ./unixnu defconfig "${{ inputs.defconfig }}" -D ../UniXNU-uke
+          ./unixnu tree -D ../UniXNU-uke
           mkdir -p "$workspace/.cache/firmware/novatek"
           cmp -s ../UniXNU-uke/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin "$workspace/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin" 2>/dev/null || cp ../UniXNU-uke/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin "$workspace/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin"
           cmp -s "$workspace/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin" "$workspace/.cache/firmware/novatek/novatek_nt36532_o82_fw_csot.bin" 2>/dev/null || cp "$workspace/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin" "$workspace/.cache/firmware/novatek/novatek_nt36532_o82_fw_csot.bin"
@@ -750,6 +923,30 @@ jobs:
           fi
           ( cd "$workspace" && python3 drivers/Ath12kWifi/tools/fetch-sources.py )
           test -f "$workspace/proprietary-files.txt" || cp ../UniXNU-uke/proprietary-files.txt "$workspace/proprietary-files.txt"
+          mkdir -p "$workspace/build/bringup-stubs"
+          cat > "$workspace/build/bringup-stubs/stubs.c" <<'EOF'
+          #include <stdint.h>
+          #include <stddef.h>
+          int uke_bt_firmware_read(const char *n, uint8_t **d, size_t *s){(void)n;if(d)*d=0;if(s)*s=0;return 2;}
+          void uke_bt_firmware_release(uint8_t *d, size_t s){(void)d;(void)s;}
+          void native_source_storage_start(void){}
+          int native_ufs_part_find(const char *n, uint32_t *l, uint64_t *f, uint64_t *b){(void)n;(void)l;(void)f;(void)b;return 0;}
+          int native_ufs_part_read(uint32_t l, uint64_t a, uint32_t b, void *d){(void)l;(void)a;(void)b;(void)d;return 0;}
+          int native_ufs_query_desc(uint8_t i, uint8_t x, void *d, uint32_t m, uint32_t *a){(void)i;(void)x;(void)d;(void)m;if(a)*a=0;return -1;}
+          int native_ufs_rpmb_scsi(const uint8_t *c, uint32_t cl, int dir, void *buf, uint32_t by, uint32_t *st){(void)c;(void)cl;(void)dir;(void)buf;(void)by;if(st)*st=0xffff;return -1;}
+          volatile uint32_t native_ufs_msi_iova;
+          uint32_t uke_ufs_dpu_map_external(unsigned s, const uint64_t *p, unsigned c){(void)s;(void)p;(void)c;return 0;}
+          uint8_t *native_ufs_extra_va;
+          volatile uint32_t native_ufs_extra_iova, native_ufs_extra_bytes, native_ufs_extra_uncached;
+          int native_ufs_extra_fault(uint32_t *o){(void)o;return 0;}
+          volatile uint32_t native_ufs_dpu_state;
+          volatile uint32_t native_ufs_dpu_smmu[24];
+          volatile uint32_t native_ufs_dpu_check[8];
+          int native_verified_block_manifest_sha384(unsigned int dev, const char *uuid, uint8_t digest[48]){(void)dev;(void)uuid;(void)digest;return 0;}
+          volatile uint32_t boot_log_rounds;
+          EOF
+          xcrun clang -target arm64e-apple-ios27.0.0 -mkernel -ffreestanding -c "$workspace/build/bringup-stubs/stubs.c" -o "$workspace/build/bringup-stubs/stubs.o"
+          xcrun ar rcs "$workspace/build/bringup-stubs/libBringupStubs.a" "$workspace/build/bringup-stubs/stubs.o"
           mkdir -p "$workspace/.cache/firmware/kernelcache.macho"
           # Pinned exact path (ipsw.py: out/ipsw/<build>/kernelcache.decompressed);
           # no find/first-match against cache-restored copies.
@@ -789,7 +986,11 @@ jobs:
           echo "cleared stale kernel dir: $FULLWORK/kernel"
           ./unixnu defconfig "${{ inputs.defconfig || 'uke-userland_defconfig' }}" -D ../UniXNU-uke
           ./unixnu status
-          ./unixnu build kernel -D ../UniXNU-uke --data-ramdisk "build/owner-data-fixture/owner-data-${DATA_SEED_GIB}.dbr"
+          DFLAGS=""
+          if grep -q '^CONFIG_XNU_OWNER_DATA_MOUNT=y' "$FULLWORK/.config"; then
+            DFLAGS="--data-ramdisk build/owner-data-fixture/owner-data-${DATA_SEED_GIB}.dbr"
+          fi
+          ./unixnu build kernel -D ../UniXNU-uke $DFLAGS
 
       - name: Assert seed UUID == kernel .config UUID (post-bind)
         working-directory: UniXNU
@@ -862,27 +1063,6 @@ jobs:
           retention-days: 14
 
       # --- extension (post-kernel): trust bundle + payload + boot image (seed built pre-kernel above) ---
-      - name: Bundle the IPSW trust caches (Static + SystemTrustCache)
-        working-directory: UniXNU
-        run: |
-          ./unixnu ipsw fetch StaticTrustCache 'Cryptex1,SystemTrustCache' -D ../UniXNU-uke
-          static=$(find out/ipsw -name '043-68950-668.dmg.aea.trustcache' -print -quit)
-          system=$(find out/ipsw -name '043-69086-713.dmg.aea.trustcache' -print -quit)
-          test -n "$static"
-          test -n "$system"
-          # Member pins: UniXNU-uke board.toml [ipsw.sha256].
-          test "$(shasum -a 256 "$static" | awk '{print $1}')" = \
-            "dc3642e0b44bcb3912126b19770cffcf07b9fb40f7196df32d54bb54acc0550a"
-          test "$(shasum -a 256 "$system" | awk '{print $1}')" = \
-            "34d6186ffd6278b66ac06c9b86961ba3dd195bd120ce2b8278c0f89d48eda7db"
-          python3 scripts/bundle-ipsw-trust.py \
-            build/owner-data-fixture/trust.bundle "$static" "$system"
-          test "$(stat -f %z build/owner-data-fixture/trust.bundle)" = "88308"
-          # Expected bundle digest; also the [payload] trust_cache_sha256 allow-list.
-          test "$(shasum -a 256 build/owner-data-fixture/trust.bundle | awk '{print $1}')" = \
-            "dc655bcb2ddfaea214f9ec83659b3fc8d8b658bafac2b5a004fb4179a25c89bf"
-          cat build/owner-data-fixture/trust.bundle.json
-
       - name: Check out the uefi-uke firmware sources (bootimg resources)
         # bootimg needs Resources/Configs/uke.toml ([uefi_fd] base/size),
         # Resources/Scripts/mkbootimg.py and BootShim/BootShim.S from the
@@ -897,25 +1077,6 @@ jobs:
       # @ 8f680c7); December run 49439516422 expired 2026-12-29. Empty input
       # falls back to the latest public SILICIUM_UEFI.fd artifact.
       # Cross-repo download: secrets.UKE_PAT, NOT the repo-scoped GITHUB_TOKEN.
-      - name: Download SILICIUM_UEFI.fd (specified public run)
-        if: ${{ inputs.uefi_run_id != '' }}
-        uses: actions/download-artifact@v4
-        with:
-          repository: Dev-Sak/uke-uefi-public
-          run-id: ${{ inputs.uefi_run_id }}
-          name: SILICIUM_UEFI.fd
-          github-token: ${{ secrets.UKE_PAT }}
-          path: fd-download
-
-      - name: Download SILICIUM_UEFI.fd (latest public run)
-        if: ${{ inputs.uefi_run_id == '' }}
-        uses: actions/download-artifact@v4
-        with:
-          repository: Dev-Sak/uke-uefi-public
-          name: SILICIUM_UEFI.fd
-          github-token: ${{ secrets.UKE_PAT }}
-          path: fd-download
-
       - name: Ensure TianoCompress (payload UEFI compression)
         working-directory: UniXNU
         # [payload] compression = "uefi" makes payload.py shell out to
@@ -1040,10 +1201,42 @@ jobs:
               toks = ka.split() if isinstance(ka, str) else list(ka)
               assert 'native-ufs-allow-unverified=1' in toks, \
                   f"userland payload kernel_args missing native-ufs-allow-unverified=1: {ka}"
+          assert len(' '.join(board['payload']['kernel_args'])) <= 1000, 'kernel_args over 1000B payload limit'
+          if sys.argv[3] in ('uke-userland_defconfig', 'uke-gpu-userland_defconfig'):
+              import re
+              _cfg = (work / '.config').read_text()
+              _m = re.search(r'CONFIG_XNU_OWNER_DATA_VOLUME_UUID="([^"]+)"', _cfg)
+              _seedj = json.loads(Path('build/owner-data-fixture/seed.json').read_text())
+              _su = _seedj.get('volume_uuid') or _seedj.get('uuid')
+              assert _m and _su and _m.group(1).upper() == _su.upper(), (_m.group(1) if _m else None, _su)
           # uke-full fallback: arg intentionally absent (no owner-cache/data path)
           print('payload.json: trust cache, Data seed, kernel hashes match inputs; userland kernel_args carries native-ufs-allow-unverified=1')
           PY
           cat "$work/payload/payload.json"
+
+      - name: Checkpoint payload (pre-Pack branch push)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          STEM=$(printf %s "${{ inputs.defconfig }}" | sed 's/_defconfig$//')
+          work=$(ls -d UniXNU/out/uke/*/"$STEM")
+          test -d "$work"
+          mkdir -p checkpoint
+          cp "$work/payload/payload.uefi" "$work/payload/payload.json" "$work/device-tree/hardware.dtb" checkpoint/
+          cp UniXNU/build/owner-data-fixture/seed.json UniXNU/build/owner-data-fixture/grown.json checkpoint/
+          cp "$work/kernel/kernel.macho.sha256" checkpoint/ 2>/dev/null || true
+          test "$(stat -f %z checkpoint/payload.uefi)" -lt 104857600
+          (cd checkpoint && shasum -a 256 payload.uefi hardware.dtb > SHA256SUMS)
+          printf '{"run_id":"%s","attempt":"%s"}\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > checkpoint/checkpoint.json
+          cd checkpoint
+          git init -q -b artifacts
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git config http.postBuffer 524288000
+          git add -A
+          git commit -q -m "checkpoint payload run ${GITHUB_RUN_ID}"
+          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" artifacts:january-checkpoint-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}
 
       - name: Pack boot image (downloaded FD + hardware.dtb, no ramdisk)
         working-directory: UniXNU
@@ -1058,6 +1251,7 @@ jobs:
           # [uefi_fd] size in uefi-uke Resources/Configs/uke.toml is 0x300000;
           # bootimg.py also enforces it against the config.
           test "$(stat -f %z "$fd")" = "3145728"
+          test "$(shasum -a 256 "$fd" | awk '{print $1}')" = "809a52a053d7edf6eeca3e326365acf7bff83d4f64cfcafe35ea56a6049b421e"
           # hardware.dtb is written by the payload step (compile_hardware).
           test -f "$work/device-tree/hardware.dtb"
           test -f ../uefi-uke/Resources/Configs/uke.toml
@@ -1092,7 +1286,7 @@ jobs:
           cp "$work/boot/boot.json" boot-artifacts/
           cp UniXNU/build/owner-data-fixture/grown.json boot-artifacts/
           cp UniXNU/build/owner-data-fixture/seed.json boot-artifacts/
-          (cd boot-artifacts && shasum -a 256 boot.img payload.uefi kernel.macho | tee SHA256SUMS)
+          (cd boot-artifacts && shasum -a 256 boot.img payload.uefi | tee SHA256SUMS)
           ls -lh boot-artifacts/
 
       - name: Push boot artifacts to branch (artifact-storage bypass)
@@ -1104,16 +1298,19 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           mkdir -p deliver
           cp boot-artifacts/* deliver/
-          test -f deliver/boot.img && test -f deliver/payload.uefi && test -f deliver/kernel.macho
+          rm -f deliver/kernel.macho
+          test -f deliver/boot.img && test -f deliver/payload.uefi
           cd deliver
           git init -q -b artifacts
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git config user.name "github-actions[bot]"
+          git config http.postBuffer 524288000
           git add -A
           git commit -q -m "January uke images run ${GITHUB_RUN_ID}"
-          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" artifacts:january-images-${GITHUB_RUN_ID}
-          echo "images pushed to branch january-images-${GITHUB_RUN_ID}"
+          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" artifacts:january-images-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}
+          echo "images pushed to branch january-images-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
       - name: Upload boot image and payload
+        if: always()
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
