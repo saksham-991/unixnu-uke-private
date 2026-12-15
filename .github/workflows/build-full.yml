@@ -677,7 +677,17 @@ jobs:
           cp "out/ipsw/${OSSEG##*-}/kernelcache.decompressed" "$BOOTWORK/tree/.cache/firmware/kernelcache.macho/kernelcache.release.ipad7.decompressed"
           printf '%s\n' '{"runtime_metadata_checkpoint_sha256": "3044c2beff552911605994c0dc7aa73182066cbb5aed0b396999ceeb5a96da2b"}' > "$BOOTWORK/tree/build/display-analysis/mobile-graphics-legacy-abi.json"
           test -f "$BOOTWORK/tree/proprietary-files.txt" || cp ../UniXNU-uke/proprietary-files.txt "$BOOTWORK/tree/proprietary-files.txt"
+          grep -nE 'LEGACY_DISPLAY|NATIVE_UFS|BUILD_ARCHIVES' "$BOOTWORK/.config" | tail -6 || true
+          set +e
           ./unixnu build kernel -D ../UniXNU-uke
+          BK=$?
+          set -e
+          echo "bootstrap build kernel exit=$BK"
+          echo "--- legacy archive exported boot-stage symbols:"
+          nm -g "$BOOTWORK/tree/build/native-legacy-display/libNativeLegacyDisplay.late.a" 2>/dev/null | grep -E 'uke_boot_stage_bind|uke_platform_sleep_ready' | head -4 || true
+          echo "--- kernel.log legacy force_load / qualifier lines:"
+          grep -nE 'libNativeLegacyDisplay|qualify|Rebuild the owned' "$BOOTWORK/logs/kernel.log" 2>/dev/null | head -6 || true
+          test "$BK" = 0
           test -f "$BOOTWORK/kernel/kernel.macho"
           test -f "$BOOTWORK/kernel/kernel.json"
           mkdir -p "$FULLWORK/tree/build/native-prelink"
