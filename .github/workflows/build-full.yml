@@ -390,6 +390,9 @@ jobs:
           perl -pi -e 's/^[[:space:]]*"native-source-storage=1",\n//' UniXNU-uke/board.toml
           perl -0pi -e 's/(\[gpu\.firmware_pins\."gen71100_zap\.mbn"\][^\[]*?sha256 = ")[0-9a-f]+/${1}27c4017380dab833e57e5720505daa35049c2b68acce7380c5b75083bb7d84ee/s' UniXNU-uke/board.toml
           perl -pi -e 's/1294992888e8c7c7fcd8a6d0a672cc666eff3c95e666ce5840db7e03edcc500d/27c4017380dab833e57e5720505daa35049c2b68acce7380c5b75083bb7d84ee/g' UniXNU-uke/scripts/data/uke-gpu-inputs.json UniXNU-uke/scripts/prepare-uke-gmu.py UniXNU-uke/proprietary-files.txt
+          # Devauth per-unit pin reconcile: our tablet's devauth.mdt/b08 differ
+          # from the author's manifest pins (8/10 files match). Rewrite runner copy.
+          perl -pi -e 's/5c01550beabf636ba5cc5e2e06b3cf41ad3a36d9e18e6b225ca0f87613e8222a/d80e29e9150d786ca704d60435bba5895dcd8246eaec6b7ef64eaf3732e92f0c/g; s/67672df30df7512160f2ddbaea6de7c1f14fc3227bc15e5d087f08c684c894f6/c4f51a5ae632f1e39579b44738a8f62dded5be9ef40e40feb8531ba41aecdcbe/g' UniXNU-uke/package/KeyboardAuthFirmware.json
           # Bootstrap fragment-leak guard: arch fragment sets BUILD_ARCHIVES/TIMER=y;
           # bootstrap_defconfig only unsets ARMCPU. Append unsets at source so the
           # merged bootstrap .config keeps both OFF (defconfig lines win; survives regen).
