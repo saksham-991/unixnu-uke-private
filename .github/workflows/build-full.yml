@@ -160,7 +160,7 @@ env:
   # sources, board/config and this workflow. A patch change must miss the
   # cache and start from a clean tree; no restore-key may fall back to a
   # different patch state.
-  CACHE_SCHEMA: v8
+  CACHE_SCHEMA: v9
   HOMEBREW_NO_AUTO_UPDATE: 1
   HOMEBREW_NO_INSTALL_CLEANUP: 1
 
@@ -611,6 +611,8 @@ jobs:
 
       - name: Bootstrap kernel and prelinked candidate
         working-directory: UniXNU
+        env:
+          XNU_NATIVE_ARCH_TIMER: "0"
         # CONFIG_XNU_BUILD_ARCHIVES is unset in bootstrap_defconfig, so this
         # pass only produces the compile records and the prelinked candidate.
         run: |
@@ -618,6 +620,7 @@ jobs:
           OSSEG=$(python3 -c "import tomllib;print(tomllib.load(open('../UniXNU-uke/board.toml','rb'))['board']['os_profile'])")
           BOOTWORK="out/uke/$OSSEG/bootstrap"
           FULLWORK="out/uke/$OSSEG/$STEM"
+          rm -f out/state.json; rm -f out/uke/*/*/.config
           ./unixnu defconfig bootstrap_defconfig -D ../UniXNU-uke
           ./unixnu build kernel -D ../UniXNU-uke
           test -f "$BOOTWORK/kernel/kernel.macho"
