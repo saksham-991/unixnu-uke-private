@@ -529,7 +529,7 @@ jobs:
               else:
                   cmd.append(v)
               i += 1
-          cmd += ['-I' + str(ROOT / 'build/storage-abi'), '-I' + str(ROOT / 'drivers/NativeUfs')]
+          cmd += ['-I' + str(ROOT / 'build/storage-abi/include')]
           res = subprocess.run([str(c) for c in cmd], cwd=str(ROOT), text=True,
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
           if res.returncode:
