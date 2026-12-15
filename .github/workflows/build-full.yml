@@ -658,8 +658,9 @@ jobs:
           python3 "$BOOTWORK/tree/scripts/prepare-uke-gmu.py" --force
           test -f "$BOOTWORK/tree/build/sheng-gmu/ShengGmuSource.h"
           mkdir -p "$BOOTWORK/tree/.cache/firmware/novatek"
-          cp ../UniXNU-uke/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin "$BOOTWORK/tree/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin"
-          cp "$BOOTWORK/tree/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin" "$BOOTWORK/tree/.cache/firmware/novatek/novatek_nt36532_o82_fw_csot.bin"
+          cmp -s ../UniXNU-uke/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin "$BOOTWORK/tree/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin" 2>/dev/null || cp ../UniXNU-uke/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin "$BOOTWORK/tree/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin"
+          cmp -s "$BOOTWORK/tree/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin" "$BOOTWORK/tree/.cache/firmware/novatek/novatek_nt36532_o82_fw_csot.bin" 2>/dev/null || cp "$BOOTWORK/tree/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin" "$BOOTWORK/tree/.cache/firmware/novatek/novatek_nt36532_o82_fw_csot.bin"
+          test -f "$BOOTWORK/tree/.cache/firmware/novatek/novatek_nt36532_o82_fw_csot.bin"
           ( cd "$BOOTWORK/tree" && python3 drivers/Ath12kWifi/tools/fetch-sources.py )
           mkdir -p "$BOOTWORK/tree/.cache/firmware/kernelcache.macho" "$BOOTWORK/tree/build/display-analysis"
           cp "out/ipsw/${OSSEG##*-}/kernelcache.decompressed" "$BOOTWORK/tree/.cache/firmware/kernelcache.macho/kernelcache.release.ipad7.decompressed"
@@ -706,8 +707,9 @@ jobs:
           workspace="out/uke/$OSSEG/$STEM/tree"
           BUILDSEG=$(printf %s "$OSSEG" | sed 's/.*-//')
           mkdir -p "$workspace/.cache/firmware/novatek"
-          cp ../UniXNU-uke/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin "$workspace/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin"
-          cp "$workspace/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin" "$workspace/.cache/firmware/novatek/novatek_nt36532_o82_fw_csot.bin"
+          cmp -s ../UniXNU-uke/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin "$workspace/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin" 2>/dev/null || cp ../UniXNU-uke/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin "$workspace/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin"
+          cmp -s "$workspace/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin" "$workspace/.cache/firmware/novatek/novatek_nt36532_o82_fw_csot.bin" 2>/dev/null || cp "$workspace/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin" "$workspace/.cache/firmware/novatek/novatek_nt36532_o82_fw_csot.bin"
+          test -f "$workspace/.cache/firmware/novatek/novatek_nt36532_o82_fw_csot.bin"
           ( cd "$workspace" && python3 drivers/Ath12kWifi/tools/fetch-sources.py )
           mkdir -p "$workspace/.cache/firmware/kernelcache.macho"
           # Pinned exact path (ipsw.py: out/ipsw/<build>/kernelcache.decompressed);
