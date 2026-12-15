@@ -661,6 +661,12 @@ jobs:
           cmp -s ../UniXNU-uke/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin "$BOOTWORK/tree/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin" 2>/dev/null || cp ../UniXNU-uke/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin "$BOOTWORK/tree/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin"
           cmp -s "$BOOTWORK/tree/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin" "$BOOTWORK/tree/.cache/firmware/novatek/novatek_nt36532_o82_fw_csot.bin" 2>/dev/null || cp "$BOOTWORK/tree/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin" "$BOOTWORK/tree/.cache/firmware/novatek/novatek_nt36532_o82_fw_csot.bin"
           test -f "$BOOTWORK/tree/.cache/firmware/novatek/novatek_nt36532_o82_fw_csot.bin"
+          ATH="$BOOTWORK/tree/drivers/Ath12kWifi"
+          if [ ! -d "$ATH/deps/freebsd/.git" ]; then
+            git clone -q --depth 1 --filter=blob:none --sparse https://github.com/freebsd/freebsd-src.git "$ATH/deps/freebsd"
+            git -C "$ATH/deps/freebsd" fetch -q --depth 1 origin 95719d8a895bf8170851e9844d9b4092b1d2b6fe
+            git -C "$ATH/deps/freebsd" checkout -q --detach FETCH_HEAD
+          fi
           ( cd "$BOOTWORK/tree" && python3 drivers/Ath12kWifi/tools/fetch-sources.py )
           mkdir -p "$BOOTWORK/tree/.cache/firmware/kernelcache.macho" "$BOOTWORK/tree/build/display-analysis"
           cp "out/ipsw/${OSSEG##*-}/kernelcache.decompressed" "$BOOTWORK/tree/.cache/firmware/kernelcache.macho/kernelcache.release.ipad7.decompressed"
@@ -710,6 +716,12 @@ jobs:
           cmp -s ../UniXNU-uke/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin "$workspace/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin" 2>/dev/null || cp ../UniXNU-uke/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin "$workspace/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin"
           cmp -s "$workspace/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin" "$workspace/.cache/firmware/novatek/novatek_nt36532_o82_fw_csot.bin" 2>/dev/null || cp "$workspace/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin" "$workspace/.cache/firmware/novatek/novatek_nt36532_o82_fw_csot.bin"
           test -f "$workspace/.cache/firmware/novatek/novatek_nt36532_o82_fw_csot.bin"
+          ATH="$workspace/drivers/Ath12kWifi"
+          if [ ! -d "$ATH/deps/freebsd/.git" ]; then
+            git clone -q --depth 1 --filter=blob:none --sparse https://github.com/freebsd/freebsd-src.git "$ATH/deps/freebsd"
+            git -C "$ATH/deps/freebsd" fetch -q --depth 1 origin 95719d8a895bf8170851e9844d9b4092b1d2b6fe
+            git -C "$ATH/deps/freebsd" checkout -q --detach FETCH_HEAD
+          fi
           ( cd "$workspace" && python3 drivers/Ath12kWifi/tools/fetch-sources.py )
           mkdir -p "$workspace/.cache/firmware/kernelcache.macho"
           # Pinned exact path (ipsw.py: out/ipsw/<build>/kernelcache.decompressed);
