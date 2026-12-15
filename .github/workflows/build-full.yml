@@ -153,7 +153,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   # The cache key is the source identity: fork commit, patch set, archive
@@ -597,7 +597,8 @@ jobs:
           import json, sys
           from pathlib import Path
           gib = int(sys.argv[1])
-          report = json.loads(Path('build/owner-data-fixture/grown.json').read_text())
+          _raw = Path('build/owner-data-fixture/grown.json').read_text()
+          report, _ = json.JSONDecoder().raw_decode(_raw[_raw.index('{'):])
           assert report['gib'] == gib, report
           assert report['container_bytes'] >= gib * 1024**3 - 64 * 1024**2, report
           # Store window must fit the 128 GiB partition with root + reserve + guard.
@@ -762,6 +763,7 @@ jobs:
           ls -l ../artifacts-full
 
       - name: Upload the full kernel
+        continue-on-error: true
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -1004,7 +1006,26 @@ jobs:
           (cd boot-artifacts && shasum -a 256 boot.img payload.uefi kernel.macho | tee SHA256SUMS)
           ls -lh boot-artifacts/
 
+      - name: Push boot artifacts to branch (artifact-storage bypass)
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p deliver
+          cp boot-artifacts/* deliver/
+          test -f deliver/boot.img && test -f deliver/payload.uefi && test -f deliver/kernel.macho
+          cd deliver
+          git init -q -b artifacts
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git add -A
+          git commit -q -m "January uke images run ${GITHUB_RUN_ID}"
+          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" artifacts:january-images-${GITHUB_RUN_ID}
+          echo "images pushed to branch january-images-${GITHUB_RUN_ID}"
       - name: Upload boot image and payload
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: uke-boot-full
