@@ -160,7 +160,7 @@ env:
   # sources, board/config and this workflow. A patch change must miss the
   # cache and start from a clean tree; no restore-key may fall back to a
   # different patch state.
-  CACHE_SCHEMA: v11
+  CACHE_SCHEMA: v12
   HOMEBREW_NO_AUTO_UPDATE: 1
   HOMEBREW_NO_INSTALL_CLEANUP: 1
 
@@ -388,7 +388,7 @@ jobs:
           # Bootstrap fragment-leak guard: arch fragment sets BUILD_ARCHIVES/TIMER=y;
           # bootstrap_defconfig only unsets ARMCPU. Append unsets at source so the
           # merged bootstrap .config keeps both OFF (defconfig lines win; survives regen).
-          printf '%s\n' '# CONFIG_XNU_BUILD_ARCHIVES is not set' '# CONFIG_XNU_NATIVE_ARCH_TIMER is not set' >> UniXNU-uke/configs/bootstrap_defconfig
+          printf '%s\n' '# CONFIG_XNU_NATIVE_ARCH_TIMER is not set' >> UniXNU-uke/configs/bootstrap_defconfig
           if [ "${{ inputs.defconfig }}" = "uke-full_defconfig" ]; then
             perl -pi -e 's/^CONFIG_XNU_OWNER_CACHE_MOUNT=y/# CONFIG_XNU_OWNER_CACHE_MOUNT is not set/; s/^CONFIG_XNU_OWNER_CACHE_STARTUP=y/# CONFIG_XNU_OWNER_CACHE_STARTUP is not set/; s/^CONFIG_XNU_OWNER_UNION_SYSTEMOS=y/# CONFIG_XNU_OWNER_UNION_SYSTEMOS is not set/; s/^CONFIG_XNU_OWNER_DATA_MOUNT=y/# CONFIG_XNU_OWNER_DATA_MOUNT is not set/; s/^CONFIG_XNU_OWNER_BOOT_MANIFEST=y/# CONFIG_XNU_OWNER_BOOT_MANIFEST is not set/;' UniXNU-uke/configs/uke-full_defconfig
           fi
@@ -626,7 +626,6 @@ jobs:
           FULLWORK="out/uke/$OSSEG/$STEM"
           rm -f out/state.json; rm -f out/uke/*/*/.config
           ./unixnu defconfig bootstrap_defconfig -D ../UniXNU-uke
-          printf '%s\n' '# CONFIG_XNU_BUILD_ARCHIVES is not set' '# CONFIG_XNU_NATIVE_ARCH_TIMER is not set' >> "$BOOTWORK/.config"
           ./unixnu build kernel -D ../UniXNU-uke
           test -f "$BOOTWORK/kernel/kernel.macho"
           test -f "$BOOTWORK/kernel/kernel.json"
