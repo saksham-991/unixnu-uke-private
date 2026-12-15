@@ -417,6 +417,11 @@ jobs:
           # bootstrap_defconfig only unsets ARMCPU. Append unsets at source so the
           # merged bootstrap .config keeps both OFF (defconfig lines win; survives regen).
           printf '%s\n' '# CONFIG_XNU_NATIVE_ARCH_TIMER is not set' >> UniXNU-uke/configs/bootstrap_defconfig
+          # Bootstrap main-pass link needs the legacy-display + UFS archives force-loaded:
+          # patched XNU objects reference uke_boot_stage_*/uke_platform_sleep_ready/
+          # native_source_storage_start unconditionally, but bootstrap_defconfig unsets
+          # the gates (LEGACY_DISPLAY, NATIVE_UFS). Append sets at source (last wins).
+          printf '%s\n' 'CONFIG_XNU_NATIVE_LEGACY_DISPLAY=y' 'CONFIG_XNU_NATIVE_UFS=y' >> UniXNU-uke/configs/bootstrap_defconfig
           if [ "${{ inputs.defconfig }}" = "uke-full_defconfig" ]; then
             perl -pi -e 's/^CONFIG_XNU_OWNER_CACHE_MOUNT=y/# CONFIG_XNU_OWNER_CACHE_MOUNT is not set/; s/^CONFIG_XNU_OWNER_CACHE_STARTUP=y/# CONFIG_XNU_OWNER_CACHE_STARTUP is not set/; s/^CONFIG_XNU_OWNER_UNION_SYSTEMOS=y/# CONFIG_XNU_OWNER_UNION_SYSTEMOS is not set/; s/^CONFIG_XNU_OWNER_DATA_MOUNT=y/# CONFIG_XNU_OWNER_DATA_MOUNT is not set/; s/^CONFIG_XNU_OWNER_BOOT_MANIFEST=y/# CONFIG_XNU_OWNER_BOOT_MANIFEST is not set/;' UniXNU-uke/configs/uke-full_defconfig
           fi
