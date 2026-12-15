@@ -1,0 +1,4 @@
+Xiaomi Pad 7 (uke) stock firmware extracted on-device for UniXNU build inputs.
+vpu30_2v.mbn sha256 4b0ddb87d8f5df4a7bdc881c2947ef87e58c103bd5fa22d1702f6749fec77ef8
+fs19xx.fsm sha256 f319e71d60ed19d539296665fa06cc07fbcf93bf82f773c787bed65289129e7b
+MCU_Upgrade.bin sha256 b17fa938cf5613dfa550179d6fc40cfbaa831d534a16a22282e2904e845fa7c4
