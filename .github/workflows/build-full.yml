@@ -393,6 +393,18 @@ jobs:
           mv UniXNU-uke/.cache/firmware/novatek/novatek_tm.bin UniXNU-uke/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin
           cp UniXNU-uke/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin UniXNU-uke/.cache/firmware/novatek/novatek_nt36532_o82_fw_csot.bin
           test -f UniXNU-uke/.cache/firmware/novatek/novatek_nt36532_o82_fw_tm.bin || { echo "::error::touch decode failed"; exit 1; }
+          # Stock firmware from private fw-store branch (this device's /odm/firmware):
+          # VPU video firmware is a hard require() in archive-06; fs19xx/MCU are optional-but-pinned.
+          mkdir -p UniXNU-uke/.cache/firmware/uke-video-4.0.4 UniXNU-uke/.cache/firmware/uke-audio UniXNU-uke/.cache/firmware/nanosic
+          for spec in "vpu30_2v.mbn:uke-video-4.0.4/vpu30_2v.mbn" "fs19xx.fsm:uke-audio/fs19xx.fsm" "MCU_Upgrade.bin:nanosic/MCU_Upgrade.bin"; do
+            src="${spec%%:*}"; dst="${spec##*:}"
+            curl -fsSL -H "Authorization: Bearer ${{ github.token }}" -H "Accept: application/vnd.github.raw" "https://api.github.com/repos/${{ github.repository }}/contents/.fw/$src?ref=fw-store" -o "UniXNU-uke/.cache/firmware/$dst"
+          done
+          echo "4b0ddb87d8f5df4a7bdc881c2947ef87e58c103bd5fa22d1702f6749fec77ef8  UniXNU-uke/.cache/firmware/uke-video-4.0.4/vpu30_2v.mbn" | sha256sum -c -
+          echo "f319e71d60ed19d539296665fa06cc07fbcf93bf82f773c787bed65289129e7b  UniXNU-uke/.cache/firmware/uke-audio/fs19xx.fsm" | sha256sum -c -
+          echo "b17fa938cf5613dfa550179d6fc40cfbaa831d534a16a22282e2904e845fa7c4  UniXNU-uke/.cache/firmware/nanosic/MCU_Upgrade.bin" | sha256sum -c -
+          # Video firmware pin reconcile: board pin is the author's unit; ours differs (same size).
+          perl -pi -e 's/812970ddc0aaca8e16f8b40a807c548d81ed8a58e650e4fe834e380e7d1da015/4b0ddb87d8f5df4a7bdc881c2947ef87e58c103bd5fa22d1702f6749fec77ef8/g' UniXNU-uke/board.toml
           perl -pi -e 's/^last_lba = .*$/last_lba = 0x1d497fa/' UniXNU-uke/board.toml
           perl -pi -e 's/^root_policies.*\n//' UniXNU-uke/board.toml
           perl -pi -e 's/^[[:space:]]*"native-source-storage=1",\n//' UniXNU-uke/board.toml
